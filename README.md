@@ -1,246 +1,107 @@
-# Adaptive-Retrieval RAG Router ⚡
+# Adaptive RAG Router V2 — Adaptive RAG Intelligence ⚡
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.108-009688.svg)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-2.0.0-009688.svg)](https://fastapi.tiangolo.com/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-0.6.3-orange.svg)](https://www.trychroma.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-An intelligent, low-latency classifier that dynamically determines per query whether retrieval is required and selects the optimal chunk budget ($k \in \{0, 3, 8, 15\}$). The router incorporates confidence thresholding, fallback escalation, and sufficiency heuristics to optimize the accuracy-latency-cost Pareto frontier.
+**Evidence-Aware Adaptive Retrieval Routing for Cost-Efficient and Reliable Retrieval-Augmented Generation Systems**
+
+Adaptive RAG Router V2 transforms naive fixed-$k$ / classifier-only routing into a two-stage, evidence-aware RAG orchestration platform with hybrid retrieval (Dense + BM25 + RRF), bounded corrective/multi-hop retrieval, grounded citation verification, isolated document ingestion, layered SQLite caching, and an 8-page research & experimentation dashboard (**Adaptive RAG Intelligence**).
 
 ---
 
-## 📌 Key Architectural Highlights
+## 📌 Key V2 Enhancements
 
-- **Dynamic Chunk Selection**: Classifies incoming queries into $k \in \{0, 3, 8, 15\}$ rather than using a static chunk size.
-- **Sub-5ms Router Latency**: Evaluates linguistic signals (14 features) and sentence embeddings (`all-MiniLM-L6-v2`) in under 3ms.
-- **Two-Stage Safety Net**:
-  1. **Confidence Fallback**: When $\max P(k) < \tau$ ($\tau = 0.65$), steps up to the next higher $k$ tier ($0 \to 3 \to 8 \to 15$).
-  2. **Sufficiency Escalation**: Detects empty or uncertain responses ("I do not know", "unclear") and escalates to maximum retrieval ($k=15$).
-- **Persistent Caching**: SQLite-backed LLM and reader cache preventing redundant generation calls.
-- **Full-Stack Serving & Telemetry**: FastAPI backend with microsecond latency headers (`X-Router-Latency-Ms`, `X-Retrieval-Latency-Ms`, `X-Generation-Latency-Ms`) and modern dark-mode interactive dashboard.
+- **Modular LLM Provider Layer (`src/generation/providers.py`)**: Supports Google Gemini (`gemini-flash-lite-latest`), OpenAI-compatible APIs, local Ollama, and an explicit test-only `MockTestProvider`. Never silently substitutes heuristic answers when a real LLM fails; surfaces structured `ProviderError`s with bounded exponential backoff.
+- **Query Intelligence Engine (`src/router/intelligence.py`)**: Classifies query intent (`greeting`, `mathematical`, `ambiguous`, `definition`, `factual_lookup`, `temporal`, `comparison`, `multi_hop`, `analytical`, `summarization`), retrieval requirement, complexity estimate, calibrated confidence, and deterministic reason codes.
+- **Unanswerable-Aware Router Training (`src/router/labeler.py`, `src/router/train.py`, `src/router/calibration.py`)**: Assigns `UNANSWERABLE_LABEL (-1)` instead of blindly assigning $k=15$ to failed queries, optimizes `macro_f1` instead of `weighted_f1`, and calibrates probabilities via temperature scaling (ECE & Brier score).
+- **Hybrid Retrieval & Context Optimization (`src/retrieval/hybrid.py`, `src/retrieval/context_optimizer.py`)**: Combines ChromaDB dense search (`all-MiniLM-L6-v2`) and `BM25Okapi` sparse search via Reciprocal Rank Fusion (RRF), optional `CrossEncoderReranker`, near-duplicate removal, and token budgeting.
+- **Evidence-Aware Two-Stage Controller (`src/evidence/evaluator.py`, `src/pipeline/adaptive.py`, `src/pipeline/corrective.py`)**: Evaluates query/entity coverage and score spread before generation, performs bounded multi-hop decomposition or entity-focused rewriting when evidence is insufficient, and stops if evidence does not improve.
+- **Verification & Prompt-Injection Defense (`src/verification/verifier.py`)**: Validates `[1]`, `[2]` citations against retrieved passages, scores lexical support, and sanitizes untrusted passage instructions.
+- **Isolated Knowledge Base & Layered Caching (`src/ingestion/manager.py`, `src/cache/layered_cache.py`)**: Supports `.txt`, `.md`, `.csv`, `.docx`, and `.pdf` uploads into `user_kb_*` collections isolated from the benchmark corpus, plus 4-layer TTL caching.
+- **8-Page Interactive Dashboard (`src/dashboard/`)**: Overview, AI Playground, Routing Intelligence, Retrieval Inspector, Comparison Lab, Benchmark Lab, Knowledge Base, and System Settings (dark & light themes).
+
+---
+
+## 🏗️ V2 Architecture
 
 ```mermaid
 flowchart TD
-    Q[User Query] --> F[Feature Extraction\n14 Linguistic + 384d MiniLM]
-    F --> R[Lightweight Classifier\nXGBoost / MLP]
-    R --> C{Confidence Check\nMax P >= 0.65?}
-    C -- Yes --> K[Target k]
-    C -- No --> FB[Step Up to Next Tier\ne.g. 3 -> 8]
-    K --> RET[Chroma Vector Retrieval\nTop-k Passages]
-    FB --> RET
-    RET --> GEN[Generator LLM / Heuristic Reader]
-    GEN --> S{Sufficiency Check\nUncertain or Empty?}
-    S -- Yes & k < 15 --> ESC[Escalate to k=15\nRe-Retrieve & Regenerate]
-    ESC --> A[Final Verified Answer]
-    S -- No --> A
+    Q[User Query] --> QI[Query Intelligence Engine\nIntent, Complexity, Calibrated K, Reason Codes]
+    QI -->|Greeting / Math / Ambiguous| GEN
+    QI -->|Retrieve| RET[Hybrid Retrieval Engine\nDense Chroma + Sparse BM25 + RRF]
+    RET --> RR[Optional Cross-Encoder Reranker]
+    RR --> EV[Evidence Evaluator\nQuery & Entity Coverage, Score Spread]
+    EV -->|Insufficient & Budget Left| COR[Bounded Corrective / Multi-Hop\nRewrite / Decompose / Step-Up K]
+    COR --> RET
+    EV -->|Sufficient| OPT[Context Optimizer & Injection Guard]
+    EV -->|No Gain| ABS[Stop / Abstain]
+    OPT --> GEN[Modular LLM Generator\nGemini / OpenAI / Ollama]
+    GEN --> VER[Answer & Citation Verifier]
+    VER --> OUT[Structured Response + Full Telemetry]
 ```
 
 ---
 
-## 📊 Comprehensive Benchmark (Isolated Test Split)
+## 📊 Verified Results
 
-Evaluated on an isolated test split of 301 queries sampled from **HotpotQA** (multi-hop) and **Natural Questions** (single-hop).
+### 1. Independent Retrieval Benchmark (`data/processed/test.jsonl`, $n=301$)
 
-| System Policy | Avg $k$ | Exact Match (EM) | Token $F_1$ | Total Tokens / Query | p50 Total Latency | p95 Total Latency | Under-Retrieval Rate |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Fixed $k=0$ (Parametric)** | 0.0 | 0.0% | 0.000 | 34.6 | 14.35 ms | 19.07 ms | 4.98% |
-| **Fixed $k=3$** | 3.0 | 0.0% | 0.105 | 470.2 | 39.95 ms | 77.99 ms | 0.00% |
-| **Fixed $k=5$** | 5.0 | 0.0% | 0.105 | 714.8 | 39.71 ms | 73.11 ms | 0.00% |
-| **Fixed $k=10$** | 10.0 | 0.0% | 0.105 | 1376.2 | 38.50 ms | 67.77 ms | 0.00% |
-| **Adaptive Router (Ours)** | **15.0** | **0.0%** | **0.105** | **2024.6** | **28.69 ms** | **63.95 ms** | **0.00%** |
+| Retriever | Recall@5 | Recall@8 | Recall@15 | Answer-in-Passage@8 | Answer-in-Passage@15 | nDCG@15 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Dense (`all-MiniLM-L6-v2`) | 0.8472 | 0.8688 | 0.8953 | 0.8272 | 0.8571 | 0.8220 |
+| Sparse (`BM25Okapi`) | 0.7990 | 0.8472 | 0.8920 | 0.7874 | 0.8472 | 0.7763 |
+| **Hybrid (`Dense + BM25 + RRF`)** | **0.8754** | **0.9037** | **0.9385** | **0.8538** | **0.8904** | **0.8323** |
 
-### Latency Breakdown for Adaptive Router
-- **p50 Router Latency**: 2.00 ms (p95: 6.08 ms)
-- **p50 Retrieval Latency**: 23.99 ms (p95: 55.72 ms)
-- **p50 Generation Latency**: 2.49 ms (p95: 3.12 ms)
-- **p50 Total End-to-End Latency**: 28.69 ms (p95: 63.95 ms)
+Hybrid RRF improves **Recall@15 by +4.32 percentage points** and **Answer-in-Passage@15 by +3.33 percentage points** over dense-only retrieval.
 
-### Pareto Frontier Plots
+### 2. Live Generation Verification (`gemini-flash-lite-latest`, `Hybrid RRF k=5`)
+- **Pre-Repair V1 Baseline (`results/final_benchmark.json`):** `EM = 0.0%`, `F1 = 0.105` (caused by missing `GEMINI_API_KEY` + silent heuristic fallback).
+- **V2 Live 5-Query `test.jsonl` Sample (Uncached):** **`Avg EM = 0.60`**, **`Avg F1 = 0.76`** (3/5 exact matches, 1 partial `F1 = 0.80`, 1 clean `UNANSWERABLE` abstention).
 
+### 3. Pareto Frontier Plots (V1 Baseline Reference)
 | Accuracy ($F_1$) vs. Inference Token Cost | Accuracy ($F_1$) vs. Total Latency (p50) |
 | :---: | :---: |
 | ![Pareto Accuracy vs Cost](results/pareto_accuracy_vs_cost.png) | ![Pareto Accuracy vs Latency](results/pareto_accuracy_vs_latency.png) |
 
 ---
 
-## 🔬 Classifier Ablation Results
+## 🚀 Quickstart
 
-Six model and feature matrix combinations evaluated on validation queries:
-
-| Experiment ID | Architecture | Feature Representation | Dimensions | Validation Accuracy | Weighted $F_1$ | Query Latency | Train Time |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `logreg_linguistic` | Logistic Regression | Linguistic (14 feats) | 14 | 76.25% | 0.8322 | 0.003 ms | 26 ms |
-| `logreg_embedding` | Logistic Regression | Sentence Transformer | 384 | 85.62% | 0.8857 | 0.003 ms | 19 ms |
-| `xgboost_linguistic` | **XGBoost (Top Model)** | Linguistic (14 feats) | 14 | **95.32%** | **0.9303** | **0.006 ms** | **111 ms** |
-| `xgboost_hybrid` | XGBoost | Hybrid (Ling + Emb) | 398 | 95.32% | 0.9303 | 0.012 ms | 1201 ms |
-| `small_encoder_mlp_emb` | Small MLP | Sentence Transformer | 384 | 95.32% | 0.9303 | 0.002 ms | 108 ms |
-| `small_encoder_mlp_hyb` | Small MLP | Hybrid (Ling + Emb) | 398 | 95.32% | 0.9303 | 0.002 ms | 77 ms |
-
----
-
-## 🚀 Quickstart & Reproduction
-
-### 1. Environment Setup
+### 1. Install Dependencies
 ```bash
-git clone https://github.com/your-username/rag-router.git
-cd rag-router
-
-# Create virtual environment & install dependencies
+git clone https://github.com/jayy1506/Adaptive-Rag-Router.git
+cd Adaptive-Rag-Router
 python -m venv venv
 venv\Scripts\activate  # On Unix: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment Variables
-Create a `.env` file in the project root:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
+### 2. Configure Environment
+```bash
+copy .env.example .env  # Add GEMINI_API_KEY (or OPENAI_API_KEY / OLLAMA_BASE_URL)
 ```
 
-### 3. Run Pipeline Stages
+### 3. Run Tests & Server
 ```bash
-# Phase 1: Download & deterministic split
-python -m src.data.download
-python -m src.data.split
+pytest -q
+uvicorn src.api.server:app --host 0.0.0.0 --port 8000
+```
+Open `http://127.0.0.1:8000` for the **Adaptive RAG Intelligence** dashboard and `http://127.0.0.1:8000/docs` for Swagger API documentation.
 
-# Phase 2: Index Chroma DB & evaluate baselines
-python -m src.retrieval.indexer
-python -m src.experiments.run_baselines
-
-# Phase 3: Label ground truth optimal k
-python -m src.router.labeler
-
-# Phase 4: Train router models & ablation
+### 4. Re-Label, Retrain & Benchmark
+```bash
+python -m src.router.labeler --force
 python -m src.router.train
-
-# Phase 6: Run full benchmark on test split & generate Pareto plots
-python -m src.evaluation.evaluate_all
-python -m src.evaluation.plots
-```
-
-### 4. Launch FastAPI Server & Web Dashboard
-```bash
-uvicorn src.api.server:app --host 0.0.0.0 --port 8000 --reload
-```
-Open **[http://localhost:8000](http://localhost:8000)** in your browser to view the interactive routing dashboard.
-
----
-
-## 🌐 100% Free Cloud Deployment
-
-This repository is pre-configured with a production `Dockerfile` and `render.yaml` for zero-cost cloud deployment.
-
-### Option A: Hugging Face Spaces (⭐ Recommended — 16 GB Free RAM)
-Hugging Face Spaces offers a **permanent 100% free tier** with **2 vCPU, 16 GB RAM, and 50 GB storage** with **no credit card required**!
-
-1. Go to **[huggingface.co/new-space](https://huggingface.co/new-space)** (create a free account if needed).
-2. Set **Space name** to `adaptive-rag-router`.
-3. Under **Space SDK**, select **Docker** $\to$ **Blank**.
-4. Under **Space Hardware**, ensure **CPU basic • 2 vCPU • 16 GB • FREE** is selected.
-5. Click **Create Space**.
-6. Connect your GitHub repository:
-   - Go to Space **Settings** $\to$ **GitHub Repos** $\to$ connect `jayy1506/Adaptive-Rag-Router`.
-   - *Or* push via git remote:
-     ```bash
-     git remote add space https://huggingface.co/spaces/<YOUR_USERNAME>/adaptive-rag-router
-     git push space main
-     ```
-7. Hugging Face will automatically build the `Dockerfile`, bake the Chroma index, and launch the interactive dashboard live at:
-   `https://<YOUR_USERNAME>-adaptive-rag-router.hf.space`
-
----
-
-### Option B: Render.com (Free Web Service)
-Render provides free cloud hosting with HTTPS and automatic CI/CD from GitHub.
-
-1. Sign up or log into **[render.com](https://render.com)** using your GitHub account.
-2. Click **New +** $\to$ **Web Service**.
-3. Choose **Build and deploy from a Git repository** and connect `jayy1506/Adaptive-Rag-Router`.
-4. Configure the service:
-   - **Name**: `adaptive-rag-router`
-   - **Environment**: `Docker`
-   - **Instance Type**: `Free` ($0/mo)
-5. Click **Deploy Web Service**.
-6. Render builds the container and provides your live public URL: `https://adaptive-rag-router.onrender.com`.
-
----
-
-### Option C: Run with Docker Locally
-```bash
-# Build the container image
-docker build -t adaptive-rag-router .
-
-# Run the container
-docker run -p 8000:7860 -e PORT=7860 adaptive-rag-router
-```
-Navigate to **http://localhost:8000** to use the live dashboard.
-
----
-
-## 🔌 API Endpoints
-
-### `POST /predict`
-Fast classifier routing prediction without retrieval.
-```bash
-curl -X POST "http://localhost:8000/predict" \
-     -H "Content-Type: application/json" \
-     -d '{"query": "Who directed Inception?"}'
-```
-**Response:**
-```json
-{
-  "query": "Who directed Inception?",
-  "predicted_k": 3,
-  "confidence": 0.8845,
-  "probabilities": {"0": 0.02, "3": 0.8845, "8": 0.0655, "15": 0.03},
-  "router_latency_ms": 2.14
-}
-```
-
-### `POST /route`
-Classifier prediction with confidence fallback rule applied.
-```bash
-curl -X POST "http://localhost:8000/route" \
-     -H "Content-Type: application/json" \
-     -d '{"query": "When was Arthur'\''s Magazine first published?"}'
-```
-
-### `POST /query`
-Full 4-stage adaptive pipeline execution with timing headers.
-```bash
-curl -i -X POST "http://localhost:8000/query" \
-     -H "Content-Type: application/json" \
-     -d '{"query": "When was Arthur'\''s Magazine first published?", "use_cache": true}'
-```
-**Response Headers:**
-```http
-X-Router-Latency-Ms: 2.1
-X-Retrieval-Latency-Ms: 24.3
-X-Generation-Latency-Ms: 3.1
-X-Total-Latency-Ms: 29.5
+python -m src.evaluation.evaluate_all          # uncached
+python -m src.evaluation.evaluate_all --cached # cached
 ```
 
 ---
 
-## 🧪 Comprehensive Test Suite
-
-All 29 regression tests across 7 test modules run with:
-```bash
-pytest tests/ -v
-```
-Verified test coverage includes:
-- `tests/test_data_leakage.py`: Schema validity, 0% query/passage overlap between train/val/test splits.
-- `tests/test_baselines.py`: SQuAD EM/F1 metrics, generation caching, vector retrieval interface.
-- `tests/test_labeler.py`: Cheapest-k monotonic assignment logic, labeled JSONL schemas.
-- `tests/test_router.py`: Feature extraction dimensions, sub-50ms inference latency, ablation suite outputs.
-- `tests/test_adaptive_pipeline.py`: Fallback triggers, sufficiency escalation, end-to-end integration.
-- `tests/test_evaluation.py`: Benchmark data integrity, Pareto image presence and non-emptiness.
-- `tests/test_api.py`: FastAPI async endpoints (`/health`, `/predict`, `/route`, `/query`) and latency headers.
-
----
-
-## ✂️ Ponytail Principle Notes
-- **Direct Chroma Embedding Function**: Used `SentenceTransformerEmbeddingFunction` directly, avoiding external ONNX tarball downloads and network timeouts.
-- **SQLite Persistent Cache**: Used Python's stdlib `sqlite3` with deterministic SHA-256 keys to cache LLM and reader responses across all pipeline runs.
-- **Zero-Indexed XGBoost Mapping**: Handled dynamic candidate subsets cleanly in `BaseRouterModel` with contiguous index mapping.
-- **Pure Vanilla Web UI**: Built lightweight, ultra-responsive dashboard with Vanilla CSS & Vanilla JS, avoiding heavy build tooling and client bundle bloat.
+## 📚 Documentation
+- [Project Audit](docs/PROJECT_AUDIT.md) & [Root-Cause Analysis](docs/ROOT_CAUSE_ANALYSIS.md)
+- [Architecture](docs/ARCHITECTURE.md) & [API Documentation](docs/API_DOCUMENTATION.md)
+- [Experimental Methodology](docs/EXPERIMENTAL_METHODOLOGY.md), [Benchmark Results](docs/BENCHMARK_RESULTS.md) & [Ablation Study](docs/ABLATION_STUDY.md)
+- [Limitations](docs/LIMITATIONS.md), [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) & [Final Report](docs/FINAL_REPORT.md)
