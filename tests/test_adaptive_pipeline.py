@@ -48,7 +48,9 @@ def test_confidence_fallback_trigger(mock_pipeline):
 
     # Router predicts k=3 with low confidence (0.45 < 0.65)
     mock_router.predict_single.return_value = (3, 0.45, {0: 0.1, 3: 0.45, 8: 0.25, 15: 0.2})
-    mock_retriever.retrieve.return_value = [{"id": "p1", "text": "pass 1", "title": "t1", "score": 0.9}]
+    mock_retriever.retrieve.return_value = [
+        {"id": "p1", "text": "Inception was directed by Christopher Nolan.", "title": "Inception", "score": 0.9}
+    ]
     mock_generator.generate.return_value = {
         "answer": "Christopher Nolan",
         "tokens_in": 120,
@@ -71,45 +73,33 @@ def test_confidence_fallback_trigger(mock_pipeline):
 def test_sufficiency_escalation_trigger(mock_pipeline):
     pipeline, mock_router, mock_retriever, mock_generator = mock_pipeline
 
-    # High confidence for k=3, but answer is insufficient
+    # High confidence for k=3, but initial evidence is insufficient -> staged corrective step-up to k=8
     mock_router.predict_single.return_value = (3, 0.90, {0: 0.05, 3: 0.90, 8: 0.03, 15: 0.02})
 
-    # First retrieval returns top-3, second returns top-15
     mock_retriever.retrieve.side_effect = [
-        [{"id": "p1", "text": "vague text", "title": "t1", "score": 0.7}],
-        [{"id": "p1", "text": "vague text", "title": "t1", "score": 0.7}, {"id": "p2", "text": "exact answer", "title": "t2", "score": 0.95}],
+        [{"id": "p1", "text": "vague unrelated text", "title": "t1", "score": 0.3}],
+        [{"id": "p2", "text": "Inception was directed by Christopher Nolan.", "title": "Inception", "score": 0.95}],
     ]
 
-    # First generation says uncertain, escalated generation succeeds
-    mock_generator.generate.side_effect = [
-        {
-            "answer": "I do not know based on the provided text.",
-            "tokens_in": 80,
-            "tokens_out": 10,
-            "latency_ms": 10.0,
-            "metadata": {"k": 3},
-            "cached": False,
-        },
-        {
-            "answer": "Christopher Nolan",
-            "tokens_in": 350,
-            "tokens_out": 5,
-            "latency_ms": 25.0,
-            "metadata": {"k": 15},
-            "cached": False,
-        },
-    ]
+    mock_generator.generate.return_value = {
+        "answer": "Christopher Nolan",
+        "tokens_in": 150,
+        "tokens_out": 5,
+        "latency_ms": 15.0,
+        "metadata": {"k": 8},
+        "cached": False,
+        "status": "ok",
+    }
 
     result = pipeline.run("Who directed Inception?", use_cache=False)
 
     assert result.predicted_k == 3
     assert result.fallback_triggered is False
     assert result.escalation_triggered is True
-    assert result.executed_k == 15
+    assert result.executed_k == 8
+    assert result.retrieval_rounds == 2
     assert result.answer == "Christopher Nolan"
-    assert result.prompt_tokens == 80 + 350
-    assert result.completion_tokens == 10 + 5
-    assert result.total_tokens == 445
+    assert result.total_tokens == 155
 
 
 def test_real_pipeline_execution():

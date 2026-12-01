@@ -1,228 +1,268 @@
-// Adaptive RAG Router Dashboard Client
+const state = {
+  lastQueryResult: null,
+  benchmarks: [],
+  ablation: [],
+};
 
-function switchTab(tabId) {
-  document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-  document.querySelectorAll('.tab-content').forEach(view => view.classList.remove('active'));
-
-  if (tabId === 'live') {
-    document.getElementById('tabLiveBtn').classList.add('active');
-    document.getElementById('liveView').classList.add('active');
-  } else if (tabId === 'bench') {
-    document.getElementById('tabBenchBtn').classList.add('active');
-    document.getElementById('benchView').classList.add('active');
-    loadBenchmarkData();
-  } else if (tabId === 'ablation') {
-    document.getElementById('tabAblationBtn').classList.add('active');
-    document.getElementById('ablationView').classList.add('active');
-    loadAblationData();
-  }
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-function setQuery(text) {
-  document.getElementById('queryInput').value = text;
-}
-
-async function handleRouteOnly() {
-  const query = document.getElementById('queryInput').value.trim();
-  if (!query) return;
-
-  const btn = document.getElementById('btnRouteOnly');
-  btn.innerText = 'Routing...';
-  btn.disabled = true;
-
-  try {
-    const res = await fetch('/route', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: query, use_cache: true }),
-    });
-
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    renderRoutingTelemetry(data);
-
-    document.getElementById('answerStatusBadge').innerText = 'Route Decision Only';
-    document.getElementById('answerText').innerText = 
-      `Route selected: k = ${data.executed_k} (Predicted k=${data.predicted_k}, Fallback=${data.fallback_triggered}). Full execution skipped.`;
-    document.getElementById('passagesList').innerHTML = '<p class="placeholder-text">Click "Execute Pipeline" to fetch passages and synthesize answer.</p>';
-    document.getElementById('passagesCount').innerText = '0';
-  } catch (err) {
-    alert('Routing error: ' + err.message);
-  } finally {
-    btn.innerText = 'Route Only';
-    btn.disabled = false;
-  }
-}
-
-async function handleRunQuery() {
-  const query = document.getElementById('queryInput').value.trim();
-  if (!query) return;
-
-  const btn = document.getElementById('btnExecuteQuery');
-  btn.innerText = 'Executing...';
-  btn.disabled = true;
-
-  try {
-    const res = await fetch('/query', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: query, use_cache: true }),
-    });
-
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    renderFullExecution(data);
-  } catch (err) {
-    alert('Execution error: ' + err.message);
-  } finally {
-    btn.innerText = 'Execute Pipeline';
-    btn.disabled = false;
-  }
-}
-
-function renderRoutingTelemetry(data) {
-  document.getElementById('resultsGrid').style.display = 'grid';
-
-  const kBadge = document.getElementById('executedKBadge');
-  kBadge.innerText = `k = ${data.executed_k}`;
-  kBadge.className = 'badge ' + (data.executed_k === 0 ? '' : 'badge-success');
-
-  document.getElementById('metricPredK').innerText = data.predicted_k;
-  document.getElementById('metricConfidence').innerText = (data.confidence * 100).toFixed(1) + '%';
-  document.getElementById('metricFallback').innerText = data.fallback_triggered ? 'Triggered' : 'Normal';
-  document.getElementById('metricFallback').style.color = data.fallback_triggered ? '#f59e0b' : '#94a3b8';
-  document.getElementById('metricEscalation').innerText = data.escalation_triggered ? 'Triggered' : 'None';
-  document.getElementById('metricEscalation').style.color = data.escalation_triggered ? '#f43f5e' : '#94a3b8';
-
-  // Render probability bars
-  const probContainer = document.getElementById('probBarsContainer');
-  probContainer.innerHTML = '';
-  const probs = data.probabilities || {};
-
-  [0, 3, 8, 15].forEach(k => {
-    const pVal = probs[k] || 0.0;
-    const pct = Math.round(pVal * 100);
-
-    const row = document.createElement('div');
-    row.className = 'prob-item';
-    row.innerHTML = `
-      <span class="prob-k-label">k = ${k}</span>
-      <div class="prob-track">
-        <div class="prob-fill" style="width: ${pct}%;"></div>
-      </div>
-      <span class="prob-val">${pct}%</span>
-    `;
-    probContainer.appendChild(row);
+// Navigation
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`page-${btn.dataset.page}`).classList.add("active");
   });
-}
+});
 
-function renderFullExecution(data) {
-  renderRoutingTelemetry(data);
+// Theme toggle
+document.getElementById("themeToggle").addEventListener("click", () => {
+  const html = document.documentElement;
+  html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+});
 
-  // Latencies
-  const rLat = data.router_latency_ms || 0.1;
-  const retLat = (data.retrieval_latency_ms || 0) + (data.escalation_retrieval_latency_ms || 0);
-  const genLat = (data.generation_latency_ms || 0) + (data.escalation_generation_latency_ms || 0);
-  const totLat = data.total_latency_ms || (rLat + retLat + genLat);
-
-  document.getElementById('latRouterText').innerText = rLat.toFixed(1) + 'ms';
-  document.getElementById('latRetrievalText').innerText = retLat.toFixed(1) + 'ms';
-  document.getElementById('latGenText').innerText = genLat.toFixed(1) + 'ms';
-  document.getElementById('latTotalText').innerText = totLat.toFixed(1) + 'ms';
-
-  const sumLat = Math.max(rLat + retLat + genLat, 0.001);
-  document.getElementById('barRouter').style.width = ((rLat / sumLat) * 100).toFixed(1) + '%';
-  document.getElementById('barRetrieval').style.width = ((retLat / sumLat) * 100).toFixed(1) + '%';
-  document.getElementById('barGeneration').style.width = ((genLat / sumLat) * 100).toFixed(1) + '%';
-
-  // Tokens
-  document.getElementById('promptTokensText').innerText = data.prompt_tokens || 0;
-  document.getElementById('completionTokensText').innerText = data.completion_tokens || 0;
-  document.getElementById('totalTokensText').innerText = data.total_tokens || 0;
-
-  // Answer
-  document.getElementById('answerStatusBadge').innerText = 'Synthesized';
-  document.getElementById('answerText').innerText = data.answer || '(Empty or inconclusive response)';
-
-  // Passages
-  const pList = document.getElementById('passagesList');
-  pList.innerHTML = '';
-  const passages = data.passages || [];
-  document.getElementById('passagesCount').innerText = passages.length;
-
-  if (passages.length === 0) {
-    pList.innerHTML = '<p class="placeholder-text">Parametric generation used (k=0). No passages retrieved.</p>';
-  } else {
-    passages.forEach((p, idx) => {
-      const card = document.createElement('div');
-      card.className = 'passage-card';
-      const score = (p.score !== undefined) ? `Score: ${p.score.toFixed(3)}` : '';
-      card.innerHTML = `
-        <div class="passage-meta">
-          <span class="passage-title">[Chunk ${idx + 1}] ${p.title || 'Untitled Passage'}</span>
-          <span>${score}</span>
-        </div>
-        <p class="passage-text">${p.text}</p>
-      `;
-      pList.appendChild(card);
-    });
-  }
-}
-
-async function loadBenchmarkData() {
-  const tbody = document.getElementById('benchmarkTableBody');
+async function loadOverview() {
   try {
-    const res = await fetch('/api/benchmark');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
+    const [healthRes, readyRes, analyticsRes] = await Promise.all([
+      fetch("/health").then((r) => r.json()),
+      fetch("/ready").then((r) => r.json()),
+      fetch("/analytics").then((r) => r.json()),
+    ]);
+    document.getElementById("healthBadge").textContent = `Backend ${healthRes.version} (${healthRes.status})`;
 
-    tbody.innerHTML = '';
-    data.forEach(row => {
-      const tr = document.createElement('tr');
-      const isRouter = (row.system === 'adaptive_router');
-      if (isRouter) tr.className = 'highlight-row';
+    const kpis = [
+      ["Total Queries", analyticsRes.total_queries],
+      ["Avg Latency", `${analyticsRes.avg_latency_ms} ms`],
+      ["Avg Executed K", analyticsRes.avg_k],
+      ["Avg Tokens", analyticsRes.avg_tokens],
+      ["Cache Hit Rate", `${(analyticsRes.cache_hit_rate * 100).toFixed(1)}%`],
+      ["Sufficiency Rate", `${(analyticsRes.sufficiency_rate * 100).toFixed(1)}%`],
+      ["Generation Failures", analyticsRes.failure_count],
+    ];
+    document.getElementById("overviewKpis").innerHTML = kpis
+      .map(([l, v]) => `<div class="kpi-card"><div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></div>`)
+      .join("");
 
-      const sysName = isRouter ? 'Adaptive Router (Ours)' : row.system.replace('_', ' ').toUpperCase();
-      tr.innerHTML = `
-        <td><strong>${sysName}</strong></td>
-        <td>${row.avg_executed_k}</td>
-        <td>${(row.exact_match * 100).toFixed(1)}%</td>
-        <td><strong>${row.token_f1.toFixed(3)}</strong></td>
-        <td>${row.avg_total_tokens.toFixed(0)}</td>
-        <td>${row.p50_total_latency_ms.toFixed(1)}ms</td>
-        <td>${row.p95_total_latency_ms.toFixed(1)}ms</td>
-        <td>${(row.under_retrieval_rate * 100).toFixed(2)}%</td>
-      `;
-      tbody.appendChild(tr);
-    });
+    document.getElementById("overviewDetails").innerHTML = `
+      <p><strong>Provider:</strong> ${esc(readyRes.provider?.provider)} (${esc(readyRes.provider?.model)}) — Configured: ${esc(readyRes.provider?.configured)}</p>
+      <p><strong>Router Loaded:</strong> ${esc(readyRes.router_loaded)} | <strong>Cache Entries:</strong> ${esc(readyRes.cache_entries)}</p>
+      <p><strong>Strategy Distribution:</strong> <code>${esc(JSON.stringify(analyticsRes.strategy_distribution))}</code></p>
+    `;
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" style="color: #f43f5e;">Failed to load benchmark data: ${err.message}</td></tr>`;
+    document.getElementById("healthBadge").textContent = "Backend unreachable";
+    document.getElementById("overviewDetails").innerHTML = `<div class="error-box">Failed to load overview: ${esc(err.message)}</div>`;
   }
 }
 
-async function loadAblationData() {
-  const tbody = document.getElementById('ablationTableBody');
+document.getElementById("refreshOverview").addEventListener("click", loadOverview);
+
+// Playground
+document.getElementById("pgSubmit").addEventListener("click", async () => {
+  const query = document.getElementById("pgQuery").value.trim();
+  if (!query) return;
+  const out = document.getElementById("pgResult");
+  out.innerHTML = "Running adaptive pipeline...";
+
+  const payload = {
+    query,
+    use_cache: document.getElementById("pgCache").checked,
+    mode: document.getElementById("pgMode").value,
+  };
+  const strat = document.getElementById("pgStrategy").value;
+  const kVal = document.getElementById("pgK").value;
+  if (strat) payload.strategy = strat;
+  if (kVal !== "") payload.k_override = Number(kVal);
+
   try {
-    const res = await fetch('/api/ablation');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-
-    tbody.innerHTML = '';
-    data.forEach(row => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><code>${row.experiment_id}</code></td>
-        <td><strong>${row.model_name}</strong></td>
-        <td>${row.feature_type}</td>
-        <td>${row.feature_dim}</td>
-        <td>${(row.accuracy * 100).toFixed(1)}%</td>
-        <td><strong>${row.weighted_f1.toFixed(3)}</strong></td>
-        <td>${row.latency_ms_per_query.toFixed(3)}ms</td>
-        <td>${row.train_time_ms.toFixed(0)}ms</td>
-      `;
-      tbody.appendChild(tr);
+    const res = await fetch("/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     });
+    const data = await res.json();
+    state.lastQueryResult = data;
+
+    if (data.status === "error") {
+      out.innerHTML = `<div class="error-box"><strong>Provider Error:</strong> ${esc(data.error?.error_type)} — ${esc(data.error?.message)}</div>`;
+    } else {
+      out.innerHTML = `
+        <p><strong>Answer:</strong> ${esc(data.answer)}</p>
+        <p class="muted">Intent: <code>${esc(data.intent)}</code> | K: ${esc(data.predicted_k)} → ${esc(data.executed_k)} | Tokens: ${esc(data.total_tokens)} | Latency: ${esc(data.total_latency_ms)} ms | Cached: ${esc(data.cached)}</p>
+      `;
+    }
+    renderRoutingTrace(data);
+    renderInspector(data);
+    loadOverview();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" style="color: #f43f5e;">Failed to load ablation data: ${err.message}</td></tr>`;
+    out.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+});
+
+document.getElementById("clearChat").addEventListener("click", () => {
+  document.getElementById("pgQuery").value = "";
+  document.getElementById("pgResult").innerHTML = "Cleared.";
+});
+
+function renderRoutingTrace(d) {
+  document.getElementById("routingTraceBody").innerHTML = `
+    <table>
+      <tr><th>Intent</th><td>${esc(d.intent)}</td><th>Requirement</th><td>${esc(d.retrieval_requirement)}</td></tr>
+      <tr><th>Predicted K</th><td>${esc(d.predicted_k)}</td><th>Confidence</th><td>${esc(d.confidence)}</td></tr>
+      <tr><th>Adjusted K</th><td>${esc(d.confidence_adjusted_k)}</td><th>Executed K</th><td>${esc(d.executed_k)}</td></tr>
+      <tr><th>Retrieval Rounds</th><td>${esc(d.retrieval_rounds)}</td><th>Stopping Reason</th><td>${esc(d.stopping_reason)}</td></tr>
+      <tr><th>Reason Codes</th><td colspan="3"><code>${esc((d.reason_codes || []).join(", "))}</code></td></tr>
+      <tr><th>Evidence Score</th><td>${esc(d.evidence_quality?.sufficiency_score)}</td><th>Verified Grounded</th><td>${esc(d.verification?.is_grounded)}</td></tr>
+    </table>
+  `;
+}
+
+function renderInspector(d) {
+  const passages = d.passages || [];
+  if (!passages.length) {
+    document.getElementById("inspectorBody").innerHTML = "<p class='muted'>No passages retrieved (K=0).</p>";
+    return;
+  }
+  const rows = passages.map((p, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td><code>${esc(p.id)}</code></td>
+      <td>${esc(p.title)}</td>
+      <td>${esc(p.dense_score ?? "-")}</td>
+      <td>${esc(p.bm25_score ?? "-")}</td>
+      <td>${esc(p.score ?? "-")}</td>
+      <td>${esc((p.text || "").slice(0, 160))}...</td>
+    </tr>
+  `).join("");
+  document.getElementById("inspectorBody").innerHTML = `
+    <table>
+      <thead><tr><th>#</th><th>ID</th><th>Title</th><th>Dense</th><th>BM25</th><th>Score</th><th>Preview</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+// Comparison Lab
+document.getElementById("cmpRun").addEventListener("click", async () => {
+  const query = document.getElementById("cmpQuery").value.trim();
+  if (!query) return;
+  const wrap = document.getElementById("cmpResults");
+  wrap.innerHTML = "Running 5 policies...";
+  try {
+    const res = await fetch("/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, use_cache: true, mode: "benchmark" }),
+    });
+    const data = await res.json();
+    const rows = Object.entries(data.results).map(([policy, r]) => `
+      <tr>
+        <td><strong>${esc(policy)}</strong></td>
+        <td>${esc(r.executed_k)}</td>
+        <td>${esc(r.status === "error" ? `ERROR: ${r.error?.error_type}` : r.answer)}</td>
+        <td>${esc(r.total_tokens)}</td>
+        <td>${esc(r.total_latency_ms)} ms</td>
+        <td>${esc(r.retrieval_rounds)}</td>
+      </tr>
+    `).join("");
+    wrap.innerHTML = `<table><thead><tr><th>Policy</th><th>K</th><th>Answer</th><th>Tokens</th><th>Latency</th><th>Rounds</th></tr></thead><tbody>${rows}</tbody></table>`;
+  } catch (err) {
+    wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+});
+
+// Benchmarks
+async function loadBenchmarks() {
+  try {
+    const [bench, abl] = await Promise.all([
+      fetch("/api/benchmark").then((r) => (r.ok ? r.json() : [])),
+      fetch("/api/ablation").then((r) => (r.ok ? r.json() : [])),
+    ]);
+    state.benchmarks = bench;
+    state.ablation = abl;
+
+    document.getElementById("benchTableWrap").innerHTML = bench.length
+      ? `<table><thead><tr><th>System</th><th>Avg K</th><th>EM</th><th>F1</th><th>Tokens</th><th>p50 ms</th><th>p95 ms</th></tr></thead><tbody>${bench.map((r) => `<tr><td>${esc(r.system)}</td><td>${esc(r.avg_executed_k)}</td><td>${esc(r.exact_match)}</td><td>${esc(r.token_f1)}</td><td>${esc(r.avg_total_tokens)}</td><td>${esc(r.p50_total_latency_ms)}</td><td>${esc(r.p95_total_latency_ms)}</td></tr>`).join("")}</tbody></table>`
+      : "No benchmark results found.";
+
+    document.getElementById("ablationTableWrap").innerHTML = abl.length
+      ? `<table><thead><tr><th>Experiment</th><th>Model</th><th>Features</th><th>Accuracy</th><th>Macro F1</th><th>Weighted F1</th></tr></thead><tbody>${abl.map((r) => `<tr><td>${esc(r.experiment_id)}</td><td>${esc(r.model_name)}</td><td>${esc(r.feature_type)}</td><td>${esc(r.accuracy)}</td><td>${esc(r.macro_f1)}</td><td>${esc(r.weighted_f1)}</td></tr>`).join("")}</tbody></table>`
+      : "No ablation results found.";
+  } catch (err) {
+    document.getElementById("benchTableWrap").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
   }
 }
+
+document.getElementById("exportBenchJson").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state.benchmarks, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "benchmark_results.json";
+  a.click();
+});
+
+// Knowledge Base
+async function loadDocuments() {
+  try {
+    const res = await fetch("/documents").then((r) => r.json());
+    const docs = res.documents || [];
+    if (!docs.length) {
+      document.getElementById("kbList").innerHTML = "<p class='muted'>No user documents uploaded yet.</p>";
+      return;
+    }
+    document.getElementById("kbList").innerHTML = `
+      <table>
+        <thead><tr><th>ID</th><th>Filename</th><th>Collection</th><th>Chunks</th><th>Action</th></tr></thead>
+        <tbody>${docs.map((d) => `<tr><td><code>${esc(d.doc_id)}</code></td><td>${esc(d.filename)}</td><td>${esc(d.collection)}</td><td>${esc(d.chunk_count)}</td><td><button class="btn-secondary btn-sm" onclick="deleteDoc('${esc(d.doc_id)}')">Delete</button></td></tr>`).join("")}</tbody>
+      </table>
+    `;
+  } catch (err) {
+    document.getElementById("kbList").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+window.deleteDoc = async (docId) => {
+  await fetch(`/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+  loadDocuments();
+};
+
+document.getElementById("kbUploadForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fileInput = document.getElementById("kbFile");
+  if (!fileInput.files.length) return;
+  const fd = new FormData();
+  fd.append("file", fileInput.files[0]);
+  fd.append("collection", document.getElementById("kbCollection").value || "default");
+  document.getElementById("kbStatus").textContent = "Uploading and indexing...";
+  const res = await fetch("/documents/upload", { method: "POST", body: fd });
+  const data = await res.json();
+  document.getElementById("kbStatus").textContent = res.ok ? `Indexed ${data.filename} (${data.chunk_count} chunks)` : `Error: ${data.detail}`;
+  loadDocuments();
+});
+
+// Settings
+async function loadSettings() {
+  try {
+    const [cfg, models] = await Promise.all([
+      fetch("/config").then((r) => r.json()),
+      fetch("/models").then((r) => r.json()),
+    ]);
+    document.getElementById("settingsBody").innerHTML = `
+      <p><strong>Active Provider:</strong> ${esc(models.active_provider)} | <strong>Model:</strong> ${esc(models.active_model)} | <strong>Embedding:</strong> ${esc(models.embedding_model)}</p>
+      <pre>${esc(JSON.stringify(cfg, null, 2))}</pre>
+    `;
+  } catch (err) {
+    document.getElementById("settingsBody").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+loadOverview();
+loadBenchmarks();
+loadDocuments();
+loadSettings();

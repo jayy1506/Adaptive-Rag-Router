@@ -34,6 +34,13 @@ evaluation:
   metrics: ["em", "f1", "cost_tokens", "latency_ms", "under_retrieval_rate"]
   pareto_accuracy_metric: "f1"
 
+generation:
+  provider: "gemini"
+  model: "gemini-flash-lite-latest"
+  timeout_s: 30.0
+  max_retries: 2
+  mode: "benchmark"
+
 api:
   host: "0.0.0.0"
   port: 8000

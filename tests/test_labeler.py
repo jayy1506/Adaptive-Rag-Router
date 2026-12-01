@@ -1,13 +1,12 @@
 import json
 from pathlib import Path
 
-from src.router.labeler import assign_cheapest_k
+from src.router.labeler import UNANSWERABLE_LABEL, assign_cheapest_k, classify_failure_reason
 
 
 def test_assign_cheapest_k_prefers_cheapest():
     candidate_k = [0, 3, 8, 15]
 
-    # k=0 achieves threshold -> should return 0 (no retrieval!)
     scores_k0 = {
         0: {"em": 1.0, "f1": 1.0},
         3: {"em": 1.0, "f1": 1.0},
@@ -16,7 +15,6 @@ def test_assign_cheapest_k_prefers_cheapest():
     }
     assert assign_cheapest_k(scores_k0, candidate_k, f1_threshold=0.5) == 0
 
-    # k=0 fails (f1=0.2), k=3 passes (f1=0.6) -> should return 3
     scores_k3 = {
         0: {"em": 0.0, "f1": 0.2},
         3: {"em": 0.0, "f1": 0.6},
@@ -25,7 +23,6 @@ def test_assign_cheapest_k_prefers_cheapest():
     }
     assert assign_cheapest_k(scores_k3, candidate_k, f1_threshold=0.5) == 3
 
-    # k=0, 3 fail, k=8 passes -> should return 8
     scores_k8 = {
         0: {"em": 0.0, "f1": 0.0},
         3: {"em": 0.0, "f1": 0.3},
@@ -34,14 +31,37 @@ def test_assign_cheapest_k_prefers_cheapest():
     }
     assert assign_cheapest_k(scores_k8, candidate_k, f1_threshold=0.5) == 8
 
-    # None crosses 0.5 threshold -> choose k with highest f1
+    # Non-monotonicity: k=3 passes even if k=8 drops
+    scores_non_mono = {
+        0: {"em": 0.0, "f1": 0.0},
+        3: {"em": 0.0, "f1": 0.8},
+        8: {"em": 0.0, "f1": 0.3},
+        15: {"em": 0.0, "f1": 0.4},
+    }
+    assert assign_cheapest_k(scores_non_mono, candidate_k, f1_threshold=0.5) == 3
+
+
+def test_assign_cheapest_k_returns_unanswerable_when_all_fail():
+    candidate_k = [0, 3, 8, 15]
     scores_low = {
         0: {"em": 0.0, "f1": 0.1},
         3: {"em": 0.0, "f1": 0.2},
         8: {"em": 0.0, "f1": 0.35},
         15: {"em": 0.0, "f1": 0.45},
     }
-    assert assign_cheapest_k(scores_low, candidate_k, f1_threshold=0.5) == 15
+    assert assign_cheapest_k(scores_low, candidate_k, f1_threshold=0.5) == UNANSWERABLE_LABEL
+
+    # Generator error must be skipped even if f1 is mocked
+    scores_err = {
+        0: {"em": 0.0, "f1": 0.0, "status": "error"},
+        3: {"em": 0.0, "f1": 0.0, "status": "error"},
+        8: {"em": 0.0, "f1": 0.0, "status": "error"},
+        15: {"em": 0.0, "f1": 0.0, "status": "error"},
+    }
+    assert assign_cheapest_k(scores_err, candidate_k) == UNANSWERABLE_LABEL
+    assert classify_failure_reason(scores_err, retrieval_hit_max_k=True, optimal_k=UNANSWERABLE_LABEL) == "generator_error"
+    assert classify_failure_reason(scores_low, retrieval_hit_max_k=False, optimal_k=UNANSWERABLE_LABEL) == "retrieval_miss"
+    assert classify_failure_reason(scores_low, retrieval_hit_max_k=True, optimal_k=UNANSWERABLE_LABEL) == "insufficient_evidence"
 
 
 def test_labeled_dataset_structure():
@@ -61,11 +81,5 @@ def test_labeled_dataset_structure():
     with open(val_labeled_path, "r", encoding="utf-8") as f:
         first_line = json.loads(f.readline())
         assert "optimal_k" in first_line
-        assert first_line["optimal_k"] in [0, 3, 8, 15]
+        assert first_line["optimal_k"] in [-1, 0, 3, 8, 15]
         assert "k_evaluations" in first_line
-        opt_k_str = str(first_line["optimal_k"])
-        assert opt_k_str in first_line["k_evaluations"] or first_line["optimal_k"] in first_line["k_evaluations"]
-        eval_entry = first_line["k_evaluations"].get(opt_k_str) or first_line["k_evaluations"].get(first_line["optimal_k"])
-        assert "em" in eval_entry
-        assert "f1" in eval_entry
-        assert "tokens" in eval_entry

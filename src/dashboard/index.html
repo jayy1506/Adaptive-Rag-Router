@@ -1,207 +1,168 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Adaptive RAG Router | Interactive Telemetry & Routing</title>
-  <meta name="description" content="Adaptive-Retrieval RAG Router: per-query dynamic retrieval routing with confidence fallback and sufficiency escalation.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adaptive RAG Intelligence</title>
+  <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="app-container">
-    <!-- Header -->
-    <header class="header">
-      <div class="logo-area">
-        <div class="logo-icon">⚡</div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">AR</div>
         <div>
-          <h1>Adaptive RAG Router</h1>
-          <p class="subtitle">Per-Query Dynamic Retrieval Classifier with Confidence Fallback</p>
+          <h1>Adaptive RAG Intelligence</h1>
+          <p class="subtitle">Evidence-aware retrieval orchestration</p>
         </div>
       </div>
-      <div class="system-status">
-        <span class="status-dot"></span>
-        <span id="apiStatusText">System Active</span>
+
+      <nav class="nav-list" id="navList">
+        <button class="nav-item active" data-page="overview">Overview</button>
+        <button class="nav-item" data-page="playground">AI Playground</button>
+        <button class="nav-item" data-page="routing">Routing Intelligence</button>
+        <button class="nav-item" data-page="inspector">Retrieval Inspector</button>
+        <button class="nav-item" data-page="compare">Comparison Lab</button>
+        <button class="nav-item" data-page="benchmarks">Benchmark Lab</button>
+        <button class="nav-item" data-page="kb">Knowledge Base</button>
+        <button class="nav-item" data-page="settings">System Settings</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="healthBadge" class="status-pill">Checking backend...</div>
+        <button id="themeToggle" class="btn-secondary btn-sm">Toggle Theme</button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Navigation Tabs -->
-    <nav class="nav-tabs">
-      <button class="tab-btn active" id="tabLiveBtn" onclick="switchTab('live')">🚀 Live Router Sandbox</button>
-      <button class="tab-btn" id="tabBenchBtn" onclick="switchTab('bench')">📊 Benchmark & Pareto Frontier</button>
-      <button class="tab-btn" id="tabAblationBtn" onclick="switchTab('ablation')">🔬 Model Ablation Suite</button>
-    </nav>
-
-    <!-- TAB 1: Live Query Sandbox -->
-    <main id="liveView" class="tab-content active">
-      <section class="card input-section">
-        <h2>Query Router Sandbox</h2>
-        <div class="input-group">
-          <input 
-            type="text" 
-            id="queryInput" 
-            placeholder="Type a question (e.g. When was Arthur's Magazine first published?)" 
-            autocomplete="off"
-            value="When was Arthur's Magazine first published?"
-          >
-          <button class="btn btn-primary" id="btnExecuteQuery" onclick="handleRunQuery()">Execute Pipeline</button>
-          <button class="btn btn-secondary" id="btnRouteOnly" onclick="handleRouteOnly()">Route Only</button>
+    <main class="main-content">
+      <!-- Page 1: Overview -->
+      <section id="page-overview" class="page active">
+        <div class="page-header">
+          <h2>System Overview</h2>
+          <button class="btn-secondary btn-sm" id="refreshOverview">Refresh</button>
         </div>
-
-        <div class="sample-queries">
-          <span>Sample queries:</span>
-          <button class="chip" onclick="setQuery('When was Arthur\'s Magazine first published?')">Arthur's Magazine</button>
-          <button class="chip" onclick="setQuery('Who directed Inception?')">Inception Director</button>
-          <button class="chip" onclick="setQuery('What is 2 + 2?')">Parametric Math (k=0)</button>
-          <button class="chip" onclick="setQuery('Who was the king of England during the American Revolutionary War?')">George III</button>
+        <div class="kpi-grid" id="overviewKpis"></div>
+        <div class="card">
+          <h3>Runtime Strategy Distribution & Readiness</h3>
+          <div id="overviewDetails" class="muted">Loading live telemetry...</div>
         </div>
       </section>
 
-      <!-- Results Grid -->
-      <div class="results-grid" id="resultsGrid" style="display: none;">
-        <!-- Left: Routing Decision & Probability Gauge -->
-        <section class="card decision-card">
-          <div class="card-header">
-            <h3>Routing Telemetry</h3>
-            <span class="badge" id="executedKBadge">k = 15</span>
+      <!-- Page 2: AI Playground -->
+      <section id="page-playground" class="page">
+        <div class="page-header">
+          <h2>AI Playground</h2>
+          <button class="btn-secondary btn-sm" id="clearChat">Clear</button>
+        </div>
+        <div class="card controls-bar">
+          <label>Mode
+            <select id="pgMode">
+              <option value="benchmark">Benchmark (Short)</option>
+              <option value="conversational">Conversational</option>
+              <option value="research">Research Synthesis</option>
+            </select>
+          </label>
+          <label>Strategy
+            <select id="pgStrategy">
+              <option value="">Auto (Query Intelligence)</option>
+              <option value="hybrid">Hybrid (Dense + BM25 + RRF)</option>
+              <option value="dense">Dense (ChromaDB)</option>
+              <option value="sparse">Sparse (BM25)</option>
+            </select>
+          </label>
+          <label>Budget
+            <select id="pgK">
+              <option value="">Adaptive</option>
+              <option value="0">Fixed K=0</option>
+              <option value="3">Fixed K=3</option>
+              <option value="8">Fixed K=8</option>
+              <option value="15">Fixed K=15</option>
+            </select>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="pgCache" checked /> Use Cache
+          </label>
+        </div>
+        <div class="card">
+          <div class="query-box">
+            <input type="text" id="pgQuery" placeholder="Ask a factual or multi-hop question..." />
+            <button class="btn-primary" id="pgSubmit">Run Query</button>
           </div>
-
-          <div class="metrics-row">
-            <div class="metric-box">
-              <span class="metric-label">Predicted K</span>
-              <span class="metric-val" id="metricPredK">-</span>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Confidence</span>
-              <span class="metric-val" id="metricConfidence">-</span>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Fallback</span>
-              <span class="metric-val" id="metricFallback">-</span>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Escalation</span>
-              <span class="metric-val" id="metricEscalation">-</span>
-            </div>
-          </div>
-
-          <div class="probability-distribution">
-            <h4>Class Probability Distribution</h4>
-            <div id="probBarsContainer" class="prob-bars"></div>
-          </div>
-
-          <!-- Latency Waterfall -->
-          <div class="waterfall-section">
-            <h4>Latency Waterfall</h4>
-            <div class="waterfall-bar">
-              <div id="barRouter" class="bar-segment router" style="width: 10%;"></div>
-              <div id="barRetrieval" class="bar-segment retrieval" style="width: 45%;"></div>
-              <div id="barGeneration" class="bar-segment generation" style="width: 45%;"></div>
-            </div>
-            <div class="waterfall-legend">
-              <span class="leg-item"><span class="dot dot-router"></span> Router: <strong id="latRouterText">0ms</strong></span>
-              <span class="leg-item"><span class="dot dot-retrieval"></span> Retrieval: <strong id="latRetrievalText">0ms</strong></span>
-              <span class="leg-item"><span class="dot dot-generation"></span> Generation: <strong id="latGenText">0ms</strong></span>
-              <span class="leg-item">Total: <strong id="latTotalText">0ms</strong></span>
-            </div>
-          </div>
-
-          <div class="tokens-section">
-            <span class="token-chip">Prompt Tokens: <strong id="promptTokensText">0</strong></span>
-            <span class="token-chip">Completion Tokens: <strong id="completionTokensText">0</strong></span>
-            <span class="token-chip highlight">Total Tokens: <strong id="totalTokensText">0</strong></span>
-          </div>
-        </section>
-
-        <!-- Right: Generated Answer & Retrieved Passages -->
-        <section class="card content-card">
-          <div class="card-header">
-            <h3>Generated Response</h3>
-            <span class="badge badge-success" id="answerStatusBadge">Generated</span>
-          </div>
-          <div class="answer-box" id="answerBox">
-            <p id="answerText">Run a query to view the synthesized answer.</p>
-          </div>
-
-          <div class="passages-header">
-            <h4>Retrieved Passages (<span id="passagesCount">0</span>)</h4>
-          </div>
-          <div class="passages-list" id="passagesList">
-            <p class="placeholder-text">No passages retrieved yet.</p>
-          </div>
-        </section>
-      </div>
-    </main>
-
-    <!-- TAB 2: Benchmark & Pareto Frontier -->
-    <main id="benchView" class="tab-content">
-      <section class="card">
-        <h2>Comprehensive Benchmark (Isolated Test Split)</h2>
-        <p class="section-desc">Comparison of fixed retrieval policies (k=0, 3, 5, 10) against our Adaptive Router across 301 test queries.</p>
-        
-        <div class="table-wrapper">
-          <table class="benchmark-table" id="benchmarkTable">
-            <thead>
-              <tr>
-                <th>System</th>
-                <th>Avg k</th>
-                <th>Exact Match</th>
-                <th>Token F1</th>
-                <th>Total Tokens</th>
-                <th>p50 Latency</th>
-                <th>p95 Latency</th>
-                <th>Under-Retrieval Rate</th>
-              </tr>
-            </thead>
-            <tbody id="benchmarkTableBody">
-              <tr><td colspan="8" class="text-center">Loading benchmark data...</td></tr>
-            </tbody>
-          </table>
+          <div id="pgResult" class="result-area muted">Submit a query to inspect grounded generation, citations, and routing telemetry.</div>
         </div>
       </section>
 
-      <section class="card plots-grid">
-        <div class="plot-box">
-          <h3>Pareto Frontier: Accuracy vs. Inference Cost</h3>
-          <img src="/results/pareto_accuracy_vs_cost.png" alt="Pareto Accuracy vs Cost" class="pareto-img">
-        </div>
-        <div class="plot-box">
-          <h3>Pareto Frontier: Accuracy vs. p50 Latency</h3>
-          <img src="/results/pareto_accuracy_vs_latency.png" alt="Pareto Accuracy vs Latency" class="pareto-img">
+      <!-- Page 3: Routing Intelligence -->
+      <section id="page-routing" class="page">
+        <div class="page-header"><h2>Routing Intelligence Trace</h2></div>
+        <div class="card">
+          <div class="pipeline-flow" id="pipelineFlow">
+            <span>Query</span> → <span>Query Intelligence</span> → <span>Initial Routing</span> → <span>Retrieval</span> → <span>Evidence Eval</span> → <span>Adaptive Decision</span> → <span>Generation</span> → <span>Verification</span>
+          </div>
+          <div id="routingTraceBody" class="muted">Run a query in AI Playground to inspect live stage-by-stage telemetry.</div>
         </div>
       </section>
-    </main>
 
-    <!-- TAB 3: Model Ablation Suite -->
-    <main id="ablationView" class="tab-content">
-      <section class="card">
-        <h2>Classifier Ablation Results</h2>
-        <p class="section-desc">Evaluation of 6 model + feature configurations on the validation split.</p>
-        <div class="table-wrapper">
-          <table class="benchmark-table" id="ablationTable">
-            <thead>
-              <tr>
-                <th>Experiment ID</th>
-                <th>Model Architecture</th>
-                <th>Feature Set</th>
-                <th>Feature Dim</th>
-                <th>Accuracy</th>
-                <th>Weighted F1</th>
-                <th>Query Latency</th>
-                <th>Training Time</th>
-              </tr>
-            </thead>
-            <tbody id="ablationTableBody">
-              <tr><td colspan="8" class="text-center">Loading ablation data...</td></tr>
-            </tbody>
-          </table>
+      <!-- Page 4: Retrieval Inspector -->
+      <section id="page-inspector" class="page">
+        <div class="page-header"><h2>Retrieval Inspector</h2></div>
+        <div class="card">
+          <div id="inspectorBody" class="muted">Run a query in AI Playground to inspect selected and rejected passages, scores, and evidence coverage.</div>
         </div>
+      </section>
+
+      <!-- Page 5: Comparison Lab -->
+      <section id="page-compare" class="page">
+        <div class="page-header"><h2>RAG Comparison Laboratory</h2></div>
+        <div class="card">
+          <p class="warning-banner">Running Comparison Lab executes 5 policies (K=0, K=3, K=8, K=15, Adaptive) and may trigger multiple LLM provider calls.</p>
+          <div class="query-box">
+            <input type="text" id="cmpQuery" placeholder="Enter query to compare across K=0, 3, 8, 15 and Adaptive..." />
+            <button class="btn-primary" id="cmpRun">Run Comparison</button>
+          </div>
+          <div id="cmpResults" class="muted">No comparison run yet.</div>
+        </div>
+      </section>
+
+      <!-- Page 6: Benchmark Lab -->
+      <section id="page-benchmarks" class="page">
+        <div class="page-header">
+          <h2>Benchmark Laboratory</h2>
+          <div>
+            <button class="btn-secondary btn-sm" id="exportBenchJson">Export JSON</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Evaluation Benchmark</h3>
+          <div id="benchTableWrap" class="table-wrap muted">Loading benchmark data...</div>
+        </div>
+        <div class="card">
+          <h3>Router Ablation</h3>
+          <div id="ablationTableWrap" class="table-wrap muted">Loading ablation data...</div>
+        </div>
+      </section>
+
+      <!-- Page 7: Knowledge Base -->
+      <section id="page-kb" class="page">
+        <div class="page-header"><h2>Knowledge Base Management</h2></div>
+        <div class="card">
+          <form id="kbUploadForm" class="controls-bar">
+            <input type="file" id="kbFile" accept=".txt,.md,.csv,.docx,.pdf" required />
+            <input type="text" id="kbCollection" value="default" placeholder="Collection name" />
+            <button type="submit" class="btn-primary">Upload & Index</button>
+          </form>
+          <div id="kbStatus" class="muted"></div>
+          <div id="kbList" class="table-wrap">Loading documents...</div>
+        </div>
+      </section>
+
+      <!-- Page 8: System Settings -->
+      <section id="page-settings" class="page">
+        <div class="page-header"><h2>System Settings & Models</h2></div>
+        <div class="card" id="settingsBody">Loading configuration...</div>
       </section>
     </main>
   </div>
-
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>
