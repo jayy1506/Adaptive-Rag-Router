@@ -4,8 +4,12 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-2.0.0-009688.svg)](https://fastapi.tiangolo.com/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-0.6.3-orange.svg)](https://www.trychroma.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-46E3B7.svg)](https://adaptive-rag-router.onrender.com)
 
 **Evidence-Aware Adaptive Retrieval Routing for Cost-Efficient and Reliable Retrieval-Augmented Generation Systems**
+
+- **Live Dashboard:** https://adaptive-rag-router.onrender.com
+- **API Docs (Swagger):** https://adaptive-rag-router.onrender.com/docs
 
 Adaptive RAG Router V2 transforms naive fixed-$k$ / classifier-only routing into a two-stage, evidence-aware RAG orchestration platform with hybrid retrieval (Dense + BM25 + RRF), bounded corrective/multi-hop retrieval, grounded citation verification, isolated document ingestion, layered SQLite caching, and an 8-page research & experimentation dashboard (**Adaptive RAG Intelligence**).
 
