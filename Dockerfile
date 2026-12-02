@@ -30,6 +30,13 @@ COPY --chown=user:user . .
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')" && \
     python -c "from src.retrieval.indexer import ChromaRetriever; r = ChromaRetriever(); print(f'Chroma index ready with {r.count()} passages.')"
 
+# Prevent runtime HuggingFace Hub network calls & tokenizer thread spikes on low-CPU containers
+ENV HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    TOKENIZERS_PARALLELISM=false \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
+
 # Switch to non-root user
 USER user
 

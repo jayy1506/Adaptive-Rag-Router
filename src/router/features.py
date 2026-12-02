@@ -18,11 +18,18 @@ class QueryFeatureExtractor:
     """Extracts linguistic query features and dense sentence embeddings for routing decisions."""
 
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
-        self.embedding_model = get_shared_embedding_model(model_name)
+        self.model_name = model_name
+        self._embedding_model: SentenceTransformer | None = None
         self.wh_words = [
             "what", "who", "when", "where", "why", "how", "which", "whose", "whom"
         ]
         self.comparison_cues = ["both", "and", "or", "between", "differ", "same", "first"]
+
+    @property
+    def embedding_model(self) -> SentenceTransformer:
+        if self._embedding_model is None:
+            self._embedding_model = get_shared_embedding_model(self.model_name)
+        return self._embedding_model
 
     def extract_linguistic_features(self, query: str) -> np.ndarray:
         """Extracts 14 normalized linguistic and surface features from query text."""
