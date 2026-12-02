@@ -50,21 +50,31 @@ flowchart TD
 
 ## 📊 Verified Results
 
-### 1. Independent Retrieval Benchmark (`data/processed/test.jsonl`, $n=301$)
+### 1. Pre-Repair V1 Failure Diagnosis (`results/final_benchmark.json`, $n=301$)
 
-| Retriever | Recall@5 | Recall@8 | Recall@15 | Answer-in-Passage@8 | Answer-in-Passage@15 | nDCG@15 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Dense (`all-MiniLM-L6-v2`) | 0.8472 | 0.8688 | 0.8953 | 0.8272 | 0.8571 | 0.8220 |
-| Sparse (`BM25Okapi`) | 0.7990 | 0.8472 | 0.8920 | 0.7874 | 0.8472 | 0.7763 |
-| **Hybrid (`Dense + BM25 + RRF`)** | **0.8754** | **0.9037** | **0.9385** | **0.8538** | **0.8904** | **0.8323** |
+| System Policy (V1) | Avg $k$ | Exact Match | Token $F_1$ | Avg Tokens | p50 Latency | Root Cause |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `baseline_k0` | 0.0 | 0.0% | 0.000 | 34.6 | 1.01 ms | `GEMINI_API_KEY` unset -> returned `""` |
+| `baseline_k3` | 3.0 | 0.0% | 0.105 | 470.2 | 39.58 ms | Silent heuristic sentence extractor |
+| `baseline_k5` | 5.0 | 0.0% | 0.105 | 714.7 | 34.10 ms | `1/(p_idx+1)` rank bias picks same sentence |
+| `baseline_k10` | 10.0 | 0.0% | 0.105 | 1376.3 | 33.00 ms | `1/(p_idx+1)` rank bias picks same sentence |
+| `adaptive_router` (V1) | 15.0 | 0.0% | 0.105 | 2023.4 | 40.34 ms | Label collapse (95.32% class 15) + `weighted_f1` selection |
+
+### 2. Independent Retrieval Benchmark (`data/processed/test.jsonl`, $n=301$)
+
+| Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@8 | Recall@10 | Recall@15 | Answer@15 | MRR@15 | nDCG@15 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Dense (`all-MiniLM-L6-v2`) | **0.6047** | **0.8007** | 0.8472 | 0.8688 | 0.8787 | 0.8953 | 0.8571 | **0.8670** | 0.8220 |
+| Sparse (`BM25Okapi`) | 0.5282 | 0.7425 | 0.7990 | 0.8472 | 0.8688 | 0.8920 | 0.8472 | 0.8057 | 0.7763 |
+| **Hybrid (`Dense + BM25 + RRF`)** | 0.5847 | 0.7957 | **0.8754** | **0.9037** | **0.9136** | **0.9385** | **0.8904** | 0.8570 | **0.8323** |
 
 Hybrid RRF improves **Recall@15 by +4.32 percentage points** and **Answer-in-Passage@15 by +3.33 percentage points** over dense-only retrieval.
 
-### 2. Live Generation Verification (`gemini-flash-lite-latest`, `Hybrid RRF k=5`)
-- **Pre-Repair V1 Baseline (`results/final_benchmark.json`):** `EM = 0.0%`, `F1 = 0.105` (caused by missing `GEMINI_API_KEY` + silent heuristic fallback).
-- **V2 Live 5-Query `test.jsonl` Sample (Uncached):** **`Avg EM = 0.60`**, **`Avg F1 = 0.76`** (3/5 exact matches, 1 partial `F1 = 0.80`, 1 clean `UNANSWERABLE` abstention).
+### 3. Live Generation Verification (`gemini-flash-lite-latest`, `Hybrid RRF k=5`, Uncached)
+- **V2 Live 5-Query `test.jsonl` Sample:** **`Avg EM = 0.60`**, **`Avg F1 = 0.76`** (3/5 exact matches, 1 partial `F1 = 0.80`, 1 clean `UNANSWERABLE` abstention).
+- **Note:** Full 301-query live Gemini benchmark (`python -m src.evaluation.evaluate_all`) is ready to run whenever full API quota is allocated.
 
-### 3. Pareto Frontier Plots (V1 Baseline Reference)
+### 4. Pareto Frontier Plots (V1 Baseline Reference)
 | Accuracy ($F_1$) vs. Inference Token Cost | Accuracy ($F_1$) vs. Total Latency (p50) |
 | :---: | :---: |
 | ![Pareto Accuracy vs Cost](results/pareto_accuracy_vs_cost.png) | ![Pareto Accuracy vs Latency](results/pareto_accuracy_vs_latency.png) |
