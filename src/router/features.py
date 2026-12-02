@@ -4,13 +4,21 @@ import string
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+_MODEL_CACHE: dict[str, SentenceTransformer] = {}
+
+
+def get_shared_embedding_model(model_name: str = "all-MiniLM-L6-v2") -> SentenceTransformer:
+    """Process-wide singleton for SentenceTransformer to prevent duplicate RAM usage."""
+    if model_name not in _MODEL_CACHE:
+        _MODEL_CACHE[model_name] = SentenceTransformer(model_name)
+    return _MODEL_CACHE[model_name]
+
 
 class QueryFeatureExtractor:
     """Extracts linguistic query features and dense sentence embeddings for routing decisions."""
 
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
-        # ponytail: reuse cached all-MiniLM-L6-v2 model
-        self.embedding_model = SentenceTransformer(model_name)
+        self.embedding_model = get_shared_embedding_model(model_name)
         self.wh_words = [
             "what", "who", "when", "where", "why", "how", "which", "whose", "whom"
         ]

@@ -293,22 +293,31 @@ def route_query(req: QueryRequest) -> RouteResponse:
 
 @app.post("/query")
 def execute_query(req: QueryRequest, response: Response) -> dict[str, Any]:
-    pipe = get_pipeline()
-    result = pipe.run(
-        query=req.query,
-        use_cache=req.use_cache,
-        mode=req.mode,
-        strategy_override=req.strategy,
-        k_override=req.k_override,
-    )
-    res_dict = result.to_dict()
-    _record_telemetry(res_dict)
+    try:
+        pipe = get_pipeline()
+        result = pipe.run(
+            query=req.query,
+            use_cache=req.use_cache,
+            mode=req.mode,
+            strategy_override=req.strategy,
+            k_override=req.k_override,
+        )
+        res_dict = result.to_dict()
+        _record_telemetry(res_dict)
 
-    response.headers["X-Router-Latency-Ms"] = str(result.router_latency_ms)
-    response.headers["X-Retrieval-Latency-Ms"] = str(round(result.retrieval_latency_ms + result.escalation_retrieval_latency_ms, 2))
-    response.headers["X-Generation-Latency-Ms"] = str(round(result.generation_latency_ms + result.escalation_generation_latency_ms, 2))
-    response.headers["X-Total-Latency-Ms"] = str(result.total_latency_ms)
-    return res_dict
+        response.headers["X-Router-Latency-Ms"] = str(result.router_latency_ms)
+        response.headers["X-Retrieval-Latency-Ms"] = str(round(result.retrieval_latency_ms + result.escalation_retrieval_latency_ms, 2))
+        response.headers["X-Generation-Latency-Ms"] = str(round(result.generation_latency_ms + result.escalation_generation_latency_ms, 2))
+        response.headers["X-Total-Latency-Ms"] = str(result.total_latency_ms)
+        return res_dict
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Error executing /query")
+        return {
+            "query": req.query,
+            "status": "error",
+            "answer": "",
+            "error": {"error_type": type(exc).__name__, "message": str(exc)},
+        }
 
 
 @app.post("/query/stream")

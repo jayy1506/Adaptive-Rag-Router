@@ -98,7 +98,7 @@ document.getElementById("pgSubmit").addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await safeJson(res);
     state.lastQueryResult = data;
 
     if (data.status === "error") {
@@ -172,7 +172,7 @@ document.getElementById("cmpRun").addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, use_cache: true, mode: "benchmark" }),
     });
-    const data = await res.json();
+    const data = await safeJson(res);
     const rows = Object.entries(data.results).map(([policy, r]) => `
       <tr>
         <td><strong>${esc(policy)}</strong></td>

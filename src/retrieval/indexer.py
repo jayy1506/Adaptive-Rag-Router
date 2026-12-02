@@ -4,12 +4,31 @@ from typing import Any
 
 import chromadb
 import yaml
-from chromadb.utils import embedding_functions
+from chromadb import Documents, EmbeddingFunction, Embeddings
 
 from src.data.schema import Passage
+from src.router.features import get_shared_embedding_model
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
+
+
+class _SharedSentenceTransformerEF(EmbeddingFunction):
+    """ChromaDB EmbeddingFunction backed by the process-wide shared SentenceTransformer."""
+
+    def __init__(self, model_name: str):
+        self.model_name = model_name
+        self._model = get_shared_embedding_model(model_name)
+
+    @staticmethod
+    def name() -> str:
+        return "sentence_transformer"
+
+    def get_config(self) -> dict[str, Any]:
+        return {"model_name": self.model_name, "device": "cpu", "normalize_embeddings": False}
+
+    def __call__(self, input: Documents) -> Embeddings:
+        return self._model.encode(list(input), show_progress_bar=False).tolist()
 
 
 def load_config(config_path: str = "config.yaml") -> dict[str, Any]:
@@ -27,10 +46,7 @@ class ChromaRetriever:
 
         self.db_dir.mkdir(parents=True, exist_ok=True)
         self.client = chromadb.PersistentClient(path=str(self.db_dir))
-        # ponytail: reuse cached sentence-transformers embedding function
-        self.ef = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=self.model_name
-        )
+        self.ef = _SharedSentenceTransformerEF(model_name=self.model_name)
         self.collection = self.client.get_or_create_collection(
             name=self.collection_name,
             embedding_function=self.ef,
