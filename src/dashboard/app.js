@@ -12,6 +12,18 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
+async function safeJson(res) {
+  const text = await res.text();
+  if (!text) {
+    throw new Error(`Empty response (HTTP ${res.status})`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid JSON (HTTP ${res.status}): ${text.slice(0, 120)}`);
+  }
+}
+
 // Navigation
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -31,9 +43,9 @@ document.getElementById("themeToggle").addEventListener("click", () => {
 async function loadOverview() {
   try {
     const [healthRes, readyRes, analyticsRes] = await Promise.all([
-      fetch("/health").then((r) => r.json()),
-      fetch("/ready").then((r) => r.json()),
-      fetch("/analytics").then((r) => r.json()),
+      fetch("/health").then(safeJson),
+      fetch("/ready").then(safeJson),
+      fetch("/analytics").then(safeJson),
     ]);
     document.getElementById("healthBadge").textContent = `Backend ${healthRes.version} (${healthRes.status})`;
 

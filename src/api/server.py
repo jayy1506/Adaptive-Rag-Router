@@ -158,23 +158,47 @@ def health_check() -> dict[str, str]:
 
 @app.get("/ready")
 def readiness_check() -> dict[str, Any]:
-    pipe = get_pipeline()
-    provider_health = pipe.generator.health_check()
-    return {
-        "status": "ready",
-        "router_loaded": pipe.router is not None,
-        "provider": provider_health,
-        "cache_entries": pipe.generator.cache.count(),
-    }
+    try:
+        cfg = load_config()
+        gen_cfg = cfg.get("generation", {})
+        if _pipeline is None:
+            from src.generation.providers import create_provider
+            provider = create_provider(
+                provider_name=gen_cfg.get("provider", "gemini"),
+                model_name=gen_cfg.get("model", "gemini-flash-lite-latest"),
+            )
+            return {
+                "status": "cold",
+                "router_loaded": Path(cfg.get("router", {}).get("model_save_path", "results/router_model.joblib")).exists(),
+                "provider": provider.health_check(),
+                "cache_entries": 0,
+            }
+        pipe = _pipeline
+        return {
+            "status": "ready",
+            "router_loaded": pipe.router is not None,
+            "provider": pipe.generator.health_check(),
+            "cache_entries": pipe.generator.cache.count(),
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Readiness check failed")
+        return {
+            "status": "degraded",
+            "router_loaded": False,
+            "provider": {"provider": "unknown", "configured": False, "error": str(exc)},
+            "cache_entries": 0,
+        }
 
 
 @app.get("/models")
 def list_models() -> dict[str, Any]:
     cfg = load_config()
-    pipe = get_pipeline()
+    gen_cfg = cfg.get("generation", {})
+    active_provider = _pipeline.generator.provider.provider_name if _pipeline else gen_cfg.get("provider", "gemini")
+    active_model = _pipeline.generator.model_name if _pipeline else gen_cfg.get("model", "gemini-flash-lite-latest")
     return {
-        "active_provider": pipe.generator.provider.provider_name,
-        "active_model": pipe.generator.model_name,
+        "active_provider": active_provider,
+        "active_model": active_model,
         "embedding_model": cfg.get("retrieval", {}).get("embedding_model", "all-MiniLM-L6-v2"),
         "supported_providers": [
             {"id": "gemini", "models": ["gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-2.5-pro"]},
